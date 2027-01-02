@@ -5,3 +5,7 @@ venv/
 .pytest_cache/
 .ruff_cache/
 *.db
+
+# Grafana local files and generated secrets
+grafana-current-values.yaml
+grafana-rendered.yaml

@@ -1,0 +1,18 @@
+﻿destinations:
+  sentiment-prometheus:
+    type: prometheus
+    name: sentiment-prometheus
+    url: https://prometheus-prod-76-prod-eu-west-8.aws-eu-west-3-0.grafana.net/api/prom/push
+    auth:
+      type: basic
+      username: "3898161"
+      passwordKey: password
+    secret:
+      create: false
+      name: sentiment-api-remote-write
+      namespace: monitoring
+
+annotationAutodiscovery:
+  enabled: true
+  destinations:
+    - sentiment-prometheus

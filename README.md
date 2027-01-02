@@ -1,234 +1,386 @@
-# API d'analyse de sentiment
+﻿# API d'analyse de sentiment
 
-> Dépôt de départ du mini-projet **« Mettre en production une API de machine learning »**
-> Module *Big data et architecture d'externalisation*, Master IA & Data Computing, INSA Hauts-de-France / UPHF.
+**Module :** Big data et architecture d'externalisation
+**Formation :** Master 1 IA & Data Computing – INSA Hauts-de-France
+**Année universitaire :** 2026–2027
 
-L'équipe data de votre entreprise a développé une petite application : on lui donne un **avis de film en français**, elle répond s'il est **positif** ou **négatif**, avec un **score de confiance**.
+## 1. Présentation du projet
 
-```
-« Un film magnifique, je le recommande ! »   →   positif (confiance 0,97)
-```
+Ce projet consiste à mettre en production une API d'analyse de sentiment de critiques de films en français.
 
-L'application fonctionne sur le PC du data scientist. Mais elle **n'est pas prête pour la production** : pas de conteneur, pas de pipeline, pas de déploiement, pas de supervision.
+L'API reçoit un avis et retourne :
+- Le sentiment prédit : positif ou négatif.
+- Un score de confiance.
+- La version du modèle utilisée.
 
-**Votre mission, en tant qu'équipe cloud : la mettre en production.** Vous n'avez pas à modifier l'application ni à entraîner le modèle.
+L'objectif est de rendre l'application déployable, d'automatiser sa livraison, de l'exécuter sur Kubernetes et de superviser son fonctionnement.
 
----
+L'application et les modèles pré-entraînés sont fournis. Le travail porte sur leur mise en production et non sur l'entraînement d'un nouveau modèle.
 
-## Sommaire
+## 2. Architecture technique
 
-1. [Les 5 étapes du projet](#1-les-5-étapes-du-projet)
-2. [Récupérer le dépôt pour votre groupe](#2-récupérer-le-dépôt-pour-votre-groupe)
-3. [Comprendre l'application](#3-comprendre-lapplication)
-4. [Lancer l'application sur votre PC](#4-lancer-lapplication-sur-votre-pc)
-5. [Tester l'application](#5-tester-lapplication)
-6. [Configurer l'application](#6-configurer-lapplication)
-7. [Référence : routes et métriques](#7-référence--routes-et-métriques)
-8. [Problèmes fréquents](#8-problèmes-fréquents)
-9. [Petit glossaire](#9-petit-glossaire)
-
----
-
-## 1. Les 5 étapes du projet
-
-| Étape | Ce que vous faites | Outil principal |
-|---|---|---|
-| 1. Conteneuriser | Mettre l'application et sa base de données dans des conteneurs | Docker |
-| 2. Livrer en continu | Tester et publier l'image automatiquement à chaque modification | GitHub Actions |
-| 3. Déployer | Faire tourner l'application sur un cluster | Kubernetes intégré à Docker Desktop |
-| 4. Superviser | Suivre des indicateurs et recevoir une alerte en cas de panne | Grafana Cloud |
-| 5. Viser la production | Proposer une architecture cloud et estimer son coût | Note d'architecture |
-
-Les attendus détaillés de chaque étape sont dans **le sujet distribué en cours**. Les dates et la date limite sont données en cours.
-
-## 2. Récupérer le dépôt pour votre groupe
-
-Ce dépôt est un **modèle** (template). Chaque groupe en crée sa propre copie.
-
-**Une seule personne du groupe :**
-
-1. En haut de cette page, cliquez sur **Use this template**, puis **Create a new repository**.
-2. Choisissez votre compte comme propriétaire, donnez un nom (par exemple `tp-cloud-groupe-3`) et cochez **Public** : GitHub Actions et le stockage des images y sont gratuits et sans limite.
-3. Dans le nouveau dépôt : **Settings › Collaborators › Add people**, et ajoutez les autres membres du groupe.
-
-**Puis chaque membre, dans un terminal :**
-
-```bash
-git clone https://github.com/VOTRE-COMPTE/VOTRE-DEPOT.git
-cd VOTRE-DEPOT
-```
-
-> **Règle d'or :** le dépôt est public : aucun mot de passe ni jeton dedans, et pas de code de votre entreprise.
-
-## 3. Comprendre l'application
-
-```mermaid
-flowchart LR
-    U["Navigateur ou curl"] -->|"POST /predict"| A["API FastAPI"]
-    A -->|"charge au démarrage"| M[("Modèle v1 ou v2")]
-    A -->|"enregistre chaque prédiction"| D[("Base de données<br>SQLite en local<br>PostgreSQL en production")]
-    S["Outil de supervision"] -->|"lit GET /metrics"| A
-```
-
-| Dossier ou fichier | Contenu |
+| Composant | Rôle |
 |---|---|
-| `app/main.py` | Les routes de l'API |
-| `app/model.py` | Le chargement du modèle et la prédiction |
-| `app/db.py` | L'historique des prédictions en base de données |
-| `app/metrics.py` | Les métriques exposées pour la supervision |
-| `app/config.py` | La configuration, lue dans les variables d'environnement |
-| `app/static/` | La page web de test |
-| `models/` | Les deux modèles : `v1` (précision 89,5 %) et `v2` (précision 94,3 %) |
-| `tests/` | Les tests automatisés |
-| `training/` | Le script qui a entraîné les modèles. Vous n'en avez pas besoin. |
-| `requirements.txt` | Les bibliothèques Python nécessaires |
-| `requirements-dev.txt` | Les mêmes, plus les outils de test et de vérification |
+| FastAPI | Exposition de l'API |
+| Docker | Conteneurisation |
+| Docker Compose | Exécution locale de l'API et PostgreSQL |
+| PostgreSQL | Stockage de l'historique |
+| GitHub Actions | Intégration et livraison continues |
+| GHCR | Stockage des images Docker |
+| Kubernetes | Orchestration des conteneurs |
+| Alloy | Collecte des métriques |
+| Grafana Cloud | Supervision et visualisation |
 
-## 4. Lancer l'application sur votre PC
+Le déploiement Kubernetes réalisé pour le projet utilise le cluster intégré à Docker Desktop.
 
-C'est le premier réflexe avant de conteneuriser : **comprendre comment l'application démarre**. Il vous faut **Python 3.12**.
+## 3. Structure du dépôt
 
-Toutes les commandes se lancent **à la racine du dépôt** (le dossier qui contient ce README).
+```
+tp-cloud-sentiment/
+├── app/
+│   ├── main.py
+│   ├── config.py
+│   ├── db.py
+│   ├── model.py
+│   ├── metrics.py
+│   └── static/
+├── models/
+│   ├── sentiment-v1.joblib
+│   └── sentiment-v2.joblib
+├── tests/
+├── training/
+├── k8s/
+│   ├── api.yaml
+│   ├── configmap.yaml
+│   └── postgres.yaml
+├── .github/
+│   └── workflows/
+│       └── ci-cd.yml
+├── Dockerfile
+├── docker-compose.yml
+├── requirements.txt
+├── requirements-dev.txt
+├── .dockerignore
+├── .gitignore
+└── README.md
+```
 
-**Étape 1 : créer un environnement virtuel**, une installation de Python propre à ce projet.
+## 4. Prérequis
+
+- Python 3.12.
+- Docker Desktop et Docker Compose.
+- Git.
+- kubectl.
+- Helm.
+- Un compte GitHub.
+- Un compte Grafana Cloud.
+
+## 5. Installation locale
+
+Cloner le dépôt :
 
 ```bash
+git clone https://github.com/BarjaniYassir/tp-cloud-sentiment.git
+cd tp-cloud-sentiment
+```
+
+Créer et activer l'environnement virtuel sous Windows :
+
+```powershell
 python -m venv .venv
+.\.venv\Scripts\Activate.ps1
 ```
 
-Sous Linux ou macOS, utilisez `python3` à la place de `python`.
-
-**Étape 2 : l'activer.** La ligne de votre terminal commence alors par `(.venv)`.
-
-| Système | Commande |
-|---|---|
-| Linux, macOS | `source .venv/bin/activate` |
-| Windows, PowerShell | `.venv\Scripts\Activate.ps1` |
-| Windows, invite de commandes | `.venv\Scripts\activate.bat` |
-
-**Étape 3 : installer les bibliothèques.**
+Installer les dépendances :
 
 ```bash
-pip install -r requirements-dev.txt
+python -m pip install -r requirements-dev.txt
 ```
 
-**Étape 4 : lancer l'API.**
+Démarrer l'API :
 
 ```bash
 uvicorn app.main:app --reload
 ```
 
-L'API tourne tant que le terminal reste ouvert. `Ctrl+C` pour l'arrêter.
+Adresses disponibles :
 
-## 5. Tester l'application
+| Fonction | Adresse |
+|---|---|
+| Interface web | http://localhost:8000 |
+| Documentation | http://localhost:8000/docs |
+| Santé | http://localhost:8000/health |
+| Métriques | http://localhost:8000/metrics |
 
-- **La page de test :** ouvrez http://localhost:8000, tapez un avis, cliquez.
-- **La documentation interactive :** ouvrez http://localhost:8000/docs. Chaque route peut y être essayée avec le bouton **Try it out**.
-- **En ligne de commande**, sous Linux ou macOS :
+## 6. Conteneurisation Docker
 
-  ```bash
-  curl -X POST http://localhost:8000/predict \
-    -H "Content-Type: application/json" \
-    -d '{"text": "Un film magnifique, je le recommande !"}'
-  ```
+Le Dockerfile utilise une construction multi-stage afin de séparer l'installation des dépendances de l'image finale.
 
-- **En ligne de commande**, sous Windows PowerShell :
+L'image :
+- Utilise Python 3.12.
+- Fonctionne avec un utilisateur non privilégié.
+- Contient l'application et les modèles nécessaires.
+- Utilise `.dockerignore` pour exclure les fichiers inutiles.
 
-  ```powershell
-  Invoke-RestMethod -Method Post -Uri http://localhost:8000/predict -ContentType "application/json" -Body '{"text": "Un film magnifique, je le recommande !"}'
-  ```
+La taille mesurée de l'image est d'environ **670 MB**, inférieure à la limite de 800 MB demandée.
 
-Réponse attendue :
-
-```json
-{"label": "positif", "confidence": 0.97, "model_version": "v1"}
-```
-
-**Les tests automatisés et la vérification du code** (ce que votre pipeline lancera à l'étape 2) :
+Construire l'image :
 
 ```bash
-pytest                  # les tests
-ruff check .            # les erreurs et le style du code
-ruff format --check .   # la mise en forme
+docker build -t tp-cloud-sentiment:latest .
 ```
 
-## 6. Configurer l'application
+Vérifier la taille :
 
-L'application ne contient **aucun réglage en dur** : tout passe par des **variables d'environnement**. C'est ce qui permet d'utiliser la même image en test et en production.
-
-| Variable | Par défaut | À quoi elle sert |
-|---|---|---|
-| `MODEL_VERSION` | `v1` | Le modèle à charger : `v1` ou `v2` |
-| `MODELS_DIR` | `models` | Le dossier qui contient les modèles |
-| `DATABASE_URL` | `sqlite:///./predictions.db` | L'adresse de la base de données |
-| `FAULT_ERROR_RATE` | `0` | Provoque des erreurs : `0.3` = 30 % des prédictions en erreur |
-| `FAULT_LATENCY_MS` | `0` | Ralentit chaque prédiction, en millisecondes : `800` = 0,8 seconde |
-
-**Base de données.** Sans configuration, l'application crée un petit fichier `predictions.db` (SQLite) : parfait pour tester sur votre PC. En production, elle doit utiliser **PostgreSQL**, avec une adresse de cette forme :
-
-```
-postgresql://utilisateur:motdepasse@nom-du-serveur:5432/sentiment
+```bash
+docker image inspect tp-cloud-sentiment:latest --format '{{.Size}}'
 ```
 
-La table est créée automatiquement au démarrage.
+Vérifier l'utilisateur :
 
-**Pannes simulées.** `FAULT_ERROR_RATE` et `FAULT_LATENCY_MS` servent à l'étape 4 : vous provoquez une panne et vérifiez que votre supervision la voit et que votre alerte se déclenche.
+```bash
+docker image inspect tp-cloud-sentiment:latest --format '{{.Config.User}}'
+```
 
-## 7. Référence : routes et métriques
+## 7. Exécution avec Docker Compose
 
-| Route | Ce qu'elle fait |
+Docker Compose démarre l'API et PostgreSQL.
+
+Démarrer les services :
+
+```bash
+docker compose up -d --build
+```
+
+Vérifier leur état :
+
+```bash
+docker compose ps
+```
+
+Consulter les logs :
+
+```bash
+docker compose logs -f
+```
+
+L'API est accessible sur le port 8001 :
+
+| Fonction | Adresse |
 |---|---|
-| `POST /predict` | Analyse un avis. Corps : `{"text": "..."}`, de 3 à 5 000 caractères. |
-| `GET /history?limit=10` | Les dernières prédictions enregistrées |
-| `GET /health` | Répond `200` si l'application **et** la base fonctionnent, `503` sinon |
-| `GET /health/live` | Répond `200` tant que l'application tourne, sans regarder la base |
-| `GET /metrics` | Les métriques, au format Prometheus |
-| `GET /` | La page web de test |
+| Interface web | http://localhost:8001 |
+| Documentation | http://localhost:8001/docs |
+| Santé | http://localhost:8001/health |
+| Métriques | http://localhost:8001/metrics |
 
-Les deux routes `/health` serviront à Kubernetes, à l'étape 3. Réfléchissez à laquelle utiliser pour quoi.
+### Tester une prédiction
 
-| Métrique sur `/metrics` | Type | Ce qu'elle compte |
-|---|---|---|
-| `http_requests_total` | compteur | Les requêtes, par route et code de réponse |
-| `http_request_duration_seconds` | histogramme | Le temps de réponse, par route |
-| `predictions_total` | compteur | Les prédictions, par version du modèle et par résultat |
-| `prediction_confidence` | histogramme | La confiance des prédictions, par version du modèle |
-| `model_info` | jauge | Le modèle chargé, avec sa précision |
+```powershell
+$body = '{"text":"Ce film est excellent, j''ai adoré cette histoire !"}'
 
-## 8. Problèmes fréquents
+Invoke-RestMethod `
+    -Uri "http://localhost:8001/predict" `
+    -Method Post `
+    -ContentType "application/json" `
+    -Body ([System.Text.Encoding]::UTF8.GetBytes($body))
+```
 
-**`python` n'est pas reconnu, ou ce n'est pas la version 3.12.**
-Vérifiez avec `python --version` (ou `python3 --version`). Sous Windows, cochez « Add Python to PATH » à l'installation.
+Consulter l'historique :
 
-**PowerShell refuse d'activer l'environnement virtuel.**
-Utilisez l'invite de commandes (`cmd`) et `.venv\Scripts\activate.bat` à la place.
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8001/history"
+```
 
-**`ModuleNotFoundError: No module named 'app'`**
-Vous n'êtes pas à la racine du dépôt. Revenez dans le dossier qui contient ce README.
+Arrêter les services :
 
-**`Address already in use` ou le port 8000 est occupé.**
-Une autre application l'utilise. Lancez sur un autre port : `uvicorn app.main:app --reload --port 8001`.
+```bash
+docker compose down
+```
 
-**L'API répond `503` sur `/health`.**
-Elle n'arrive pas à joindre la base de données. Vérifiez `DATABASE_URL`, et que la base est bien démarrée.
+Le volume PostgreSQL est conservé après cette commande.
 
-**Je suis bloqué depuis plus de 15 minutes.**
-Relisez le message d'erreur en entier, cherchez-le, demandez à une IA… puis demandez en cours.
+## 8. Intégration et livraison continues (CI/CD)
 
-## 9. Petit glossaire
+Le workflow GitHub Actions est défini dans :
 
-| Mot | En deux lignes |
+`.github/workflows/ci-cd.yml`
+
+Il se déclenche lors :
+- D'un push sur `main`.
+- D'une pull request vers `main`.
+
+Les étapes du workflow sont :
+
+1. Installation des dépendances.
+2. Vérification du code avec Ruff.
+3. Vérification du formatage.
+4. Exécution des tests avec Pytest.
+5. Construction de l'image Docker.
+6. Publication de l'image sur GitHub Container Registry après un push sur `main`.
+
+Image publiée :
+
+`ghcr.io/barjaniyassir/tp-cloud-sentiment`
+
+Les images possèdent des tags correspondant au commit et à la version.
+
+La branche `main` est protégée et les pull requests doivent satisfaire les vérifications configurées.
+
+Dépôt GitHub :
+
+https://github.com/BarjaniYassir/tp-cloud-sentiment
+
+### Vérifications locales
+
+```bash
+python -m ruff check .
+python -m ruff format --check .
+python -m pytest -v
+```
+
+## 9. Déploiement Kubernetes
+
+Le déploiement utilise Kubernetes intégré à Docker Desktop.
+
+Les manifestes sont disponibles dans le dossier `k8s/`.
+
+| Ressource | Fonction |
 |---|---|
-| **API** | Une application qu'on interroge par des requêtes HTTP, plutôt qu'avec une interface graphique. |
-| **Route** | Une adresse de l'API, comme `/predict`, qui fait une action précise. |
-| **Environnement virtuel** | Une installation de Python isolée, pour que les bibliothèques d'un projet ne gênent pas les autres. |
-| **Variable d'environnement** | Un réglage donné à l'application au démarrage, sans modifier son code. |
-| **Conteneur** | L'application et tout ce dont elle a besoin, empaquetés pour tourner partout de la même façon. |
-| **Pipeline** | Une suite d'étapes automatiques (tests, construction, publication) lancée à chaque modification. |
-| **Métrique** | Un nombre qui évolue dans le temps : requêtes par seconde, temps de réponse… |
+| Deployment API | Exécute deux réplicas de l'API |
+| Service API | Expose l'API dans le cluster |
+| ConfigMap | Stocke les paramètres non sensibles |
+| Secret | Stocke les identifiants PostgreSQL |
+| Deployment PostgreSQL | Exécute la base de données |
+| Service PostgreSQL | Permet à l'API de joindre la base |
+| PersistentVolumeClaim | Assure la persistance des données |
 
----
+### Préparation
 
-*Les modèles ont été entraînés sur le jeu de données [Allociné](https://huggingface.co/datasets/tblard/allocine) (avis de films en français). Le script d'entraînement est dans `training/`.*
+Le cluster Kubernetes doit être démarré et le contexte actif doit être `docker-desktop`.
 
-<!-- Test de la pipeline CI/CD via Pull Request -->
+Avant le déploiement, le Secret `sentiment-secret` doit exister dans le namespace `default`. Il contient les clés `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` et `DATABASE_URL`.
+
+Les valeurs sensibles sont conservées dans Kubernetes et ne sont pas publiées dans le dépôt Git.
+
+### Appliquer les manifestes
+
+```bash
+kubectl apply -f ./k8s/postgres.yaml
+kubectl apply -f ./k8s/configmap.yaml
+kubectl apply -f ./k8s/api.yaml
+```
+
+### Vérifier les ressources
+
+```bash
+kubectl get nodes
+kubectl get pods
+kubectl get deployments
+kubectl get services
+kubectl get pvc
+```
+
+Vérifier les déploiements :
+
+```bash
+kubectl rollout status deployment/postgres
+kubectl rollout status deployment/sentiment-api
+```
+
+### Accéder à l'API
+
+```bash
+kubectl port-forward service/sentiment-api 8002:80
+```
+
+L'API est accessible sur http://localhost:8002.
+
+Tester une prédiction :
+
+```powershell
+$body = '{"text":"Ce film est excellent, j''ai adoré cette histoire !"}'
+
+Invoke-RestMethod `
+    -Uri "http://localhost:8002/predict" `
+    -Method Post `
+    -ContentType "application/json" `
+    -Body ([System.Text.Encoding]::UTF8.GetBytes($body))
+```
+
+### Vérifications de santé
+
+Les sondes Kubernetes utilisent :
+- `/health` pour vérifier l'application et la connexion à la base de données.
+- `/health/live` pour vérifier que le processus de l'application fonctionne.
+
+## 10. Supervision avec Grafana Cloud
+
+Grafana Cloud est utilisé pour superviser l'API et le cluster Kubernetes.
+
+Alloy est déployé dans le cluster pour collecter les métriques et les transmettre à Grafana Cloud.
+
+### Métriques applicatives
+
+| Métrique | Description |
+|---|---|
+| `http_requests_total` | Nombre de requêtes HTTP par route et statut |
+| `http_request_duration_seconds` | Durée de traitement des requêtes |
+| `predictions_total` | Nombre de prédictions par sentiment et version du modèle |
+| `prediction_confidence` | Distribution des scores de confiance |
+| `model_info` | Informations sur le modèle chargé |
+
+Les annotations du Deployment permettent la découverte des métriques exposées par l'API sur `/metrics`.
+
+### Métriques Kubernetes
+
+La supervision permet également de suivre :
+- Le nombre de pods actifs.
+- La consommation CPU.
+- La mémoire utilisée.
+- Les redémarrages des conteneurs.
+- L'état des déploiements.
+
+Les métriques applicatives et Kubernetes ont été vérifiées dans Grafana Cloud.
+
+Les identifiants Grafana sont conservés dans des Secrets Kubernetes et ne sont pas ajoutés au dépôt Git.
+
+## 11. Configuration de l'application
+
+| Variable | Valeur par défaut | Description |
+|---|---|---|
+| `MODEL_VERSION` | `v1` | Version du modèle utilisé |
+| `MODELS_DIR` | `models` | Répertoire des modèles |
+| `DATABASE_URL` | SQLite local | Adresse de la base de données |
+| `FAULT_ERROR_RATE` | `0` | Paramètre de simulation d'erreurs |
+| `FAULT_LATENCY_MS` | `0` | Paramètre de simulation de latence |
+
+En local, l'application utilise SQLite par défaut. En environnement Kubernetes, elle utilise PostgreSQL.
+
+## 12. Tests et validation
+
+Les tests automatisés sont exécutés avec Pytest :
+
+```bash
+python -m pytest -v
+```
+
+La qualité et le formatage du code sont vérifiés avec Ruff :
+
+```bash
+python -m ruff check .
+python -m ruff format --check .
+```
+
+La configuration Docker Compose peut être vérifiée avec :
+
+```bash
+docker compose config
+```
+
+Les manifestes Kubernetes peuvent être validés sans modifier le cluster :
+
+```bash
+kubectl apply --dry-run=client -f ./k8s/postgres.yaml
+kubectl apply --dry-run=client -f ./k8s/configmap.yaml
+kubectl apply --dry-run=client -f ./k8s/api.yaml
+```
