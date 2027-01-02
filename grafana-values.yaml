@@ -1,0 +1,24 @@
+﻿collectors:
+  alloy-daemon:
+    presets:
+      - large
+      - root
+      - host-storage
+      - host-network
+      - host-cgroup
+      - clustered
+      - service-discovery
+      - filesystem-log-reader
+      - daemonset
+
+telemetryServices:
+  node-exporter:
+    deploy: true
+
+  kube-state-metrics:
+    deploy: true
+
+  beyla:
+    deploy: true
+    k8sCache:
+      replicas: 1
